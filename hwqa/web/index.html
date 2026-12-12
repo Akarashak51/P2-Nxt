@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hardware assistant</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Hardware assistant</h1>
+      <p id="machine">Reading this machine…</p>
+    </div>
+    <div class="badges">
+      <span id="demo-badge" class="badge warn" hidden>Demo data, not your computer</span>
+      <span id="engine" class="badge">Connecting…</span>
+      <span class="badge">Local only · read-only</span>
+    </div>
+  </header>
+
+  <main>
+    <aside aria-label="Hardware at a glance">
+      <section class="card">
+        <h2>Memory</h2>
+        <div id="slots" class="slots"></div>
+        <p id="memory-text" class="muted"></p>
+        <meter id="memory-meter" min="0" max="100" high="85" hidden></meter>
+      </section>
+      <section class="card"><h2>Processor</h2><div id="cpu"></div></section>
+      <section class="card"><h2>Storage</h2><div id="storage"></div></section>
+      <section class="card"><h2>Graphics</h2><div id="gpu"></div></section>
+      <section class="card"><h2>Battery</h2><div id="battery"></div></section>
+    </aside>
+
+    <section class="chat" aria-label="Chat">
+      <div id="log" role="log" aria-live="polite">
+        <div class="msg bot">
+          <p>Ask me about this computer. I read the hardware itself before answering, and I say so when I can't.</p>
+        </div>
+      </div>
+      <div id="chips" class="chips"></div>
+      <form id="form">
+        <label for="input" class="sr-only">Your question</label>
+        <input id="input" maxlength="500" autocomplete="off" placeholder="Can I add more RAM?" required>
+        <button type="submit">Ask</button>
+        <button type="button" id="reset" class="secondary">New chat</button>
+      </form>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
