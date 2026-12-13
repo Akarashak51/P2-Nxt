@@ -11,8 +11,7 @@ A local chat assistant (terminal and web) that answers questions such as
 ## Quick start
 
 ```bash
-unzip hwqa-assistant.zip
-cd hwqa-assistant
+
 
 python3 -m hwqa                 # chat in the terminal
 python3 -m hwqa web             # web UI at http://127.0.0.1:8765   (or ./run.sh)
@@ -73,17 +72,6 @@ nothing to host. "Deploying" means cloning or unzipping it on a Linux laptop and
 running it. Optional install as a command: `pipx install .`, then `hwqa`.
 
 Don't expose the web UI on a network: it binds to 127.0.0.1 on purpose and has no login.
-
-## Publishing to GitHub
-
-Create an empty repository on GitHub, then:
-
-```bash
-git init && git add . && git commit -m "Local Linux hardware Q&A assistant"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/hwqa-assistant.git
-git push -u origin main
-```
 
 ## Troubleshooting
 
