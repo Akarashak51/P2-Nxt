@@ -1,7 +1,8 @@
 """Reject model answers that contain facts the tools did not return.
 
 Every number (with its unit) and every hardware keyword in an answer must appear
-in the tool output or in the user's question. O(answer + evidence).
+in the tool output. The user's question is deliberately not evidence, or a model
+could agree with a wrong premise ("do I have 32 GB?"). O(answer + evidence).
 This catches invented specs; it cannot prove that the sentence around a correct
 number is right, which is why the raw data is always shown alongside.
 """
@@ -32,6 +33,6 @@ def unsupported_claims(answer: str, evidence: str) -> list[str]:
         # a unit must match exactly; a bare number only needs to exist
         if ((number, unit) not in known if unit else number not in known_numbers)
     ]
-    lowered = evidence.lower()
-    bad += sorted({t for t in (m.lower() for m in _TERMS.findall(answer)) if t not in lowered})
+    known_terms = {m.lower() for m in _TERMS.findall(evidence)}
+    bad += sorted({m.lower() for m in _TERMS.findall(answer)} - known_terms)
     return bad

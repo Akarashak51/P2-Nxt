@@ -20,7 +20,7 @@ class CommandSafety(unittest.TestCase):
     def test_no_shell_clean_environment_and_noninteractive_sudo(self):
         host = Host()
         with mock.patch.object(host, "find_binary", return_value="/usr/sbin/dmidecode"), \
-             mock.patch("os.geteuid", return_value=1000), mock.patch("os.path.exists", return_value=True), \
+             mock.patch("os.geteuid", return_value=1000, create=True), mock.patch("os.path.exists", return_value=True), \
              mock.patch("subprocess.run") as run:
             run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
             host.run("dmidecode_memory")

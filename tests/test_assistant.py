@@ -46,6 +46,39 @@ class Questions(unittest.TestCase):
         self.assertIn("RTX 4050", text)
 
 
+class Regressions(unittest.TestCase):
+    def ask(self, question, host=None):
+        return assistant(host).ask(question, Session()).text
+
+    def test_drive_type_question_answers_what_was_asked(self):
+        self.assertIn("No, I didn't detect a SATA drive", self.ask("is my ssd sata?"))
+        self.assertIn("No, I didn't detect a hard disk", self.ask("do I have an HDD?"))
+        self.assertIn("Yes, you have an NVMe SSD", self.ask("is my ssd nvme?"))
+        self.assertIn("Yes, you have an SSD", self.ask("do I have an ssd"))
+        self.assertNotIn("Yes", self.ask("is it an ssd or hdd"))
+
+    def test_ordinary_questions_are_not_mistaken_for_commands(self):
+        for question in ("what is my CPU & GPU", "do I have wifi & ethernet?",
+                         "when was the last reboot", "what disk format do I use"):
+            with self.subTest(question):
+                self.assertFalse(classify(question, []).destructive)
+        for question in ("cpu; rm -rf /", "can you shutdown my laptop", "ram && reboot", "$(cat /etc/shadow)"):
+            with self.subTest(question):
+                self.assertTrue(classify(question, []).destructive)
+
+    def test_missing_adapter_and_filesystem(self):
+        self.assertIn("No Ethernet adapter", self.ask("do I have wifi & ethernet?"))
+        self.assertIn("ext4", self.ask("what disk format do I use"))
+        self.assertIn("Up for", self.ask("when was the last reboot"))
+
+    def test_gpu_memory_and_unmeasured_values(self):
+        text = self.ask("how much memory does my gpu have")
+        self.assertIn("VRAM", text)
+        self.assertNotIn("slots", text)
+        self.assertIn("don't measure live CPU load", self.ask("what is my cpu usage"))
+        self.assertIn("don't know the GPU temperature", self.ask("how hot is my gpu"))
+
+
 class FollowUps(unittest.TestCase):
     def test_context_carries_and_switches(self):
         bot, session = assistant(), Session()
@@ -183,6 +216,20 @@ class ModelMode(unittest.TestCase):
     def test_guessing_without_tools_is_replaced(self):
         answer = self.ask({"role": "assistant", "content": "Probably 8 GB."})
         self.assertIn("without checking", answer.notice)
+
+    def test_wrong_premise_in_the_question_is_not_evidence(self):
+        answer = self.ask(self.call("get_memory_slots"), {"role": "assistant", "content": "Yes, you have 128 GB."},
+                          question="do I have 128 GB of RAM?")
+        self.assertIn("16 GB", answer.text)
+        self.assertEqual(answer.engine, "rules")
+
+    def test_missing_tool_is_not_offered_to_the_model(self):
+        outputs = {k: v for k, v in OUTPUTS.items() if k != "dmidecode_memory"}
+        FakeOllama.script, FakeOllama.requests = [{"role": "assistant", "content": "ok"}], []
+        assistant(DemoHost(outputs=outputs), self.llm).ask("how much ram", Session())
+        request = FakeOllama.requests[0]
+        self.assertNotIn("get_memory_slots", [t["function"]["name"] for t in request["tools"]])
+        self.assertIn("dmidecode is not installed", request["messages"][0]["content"])
 
     def test_invented_tool_is_rejected(self):
         answer = self.ask(self.call("run_shell"), {"role": "assistant", "content": "You have 16 GB."})

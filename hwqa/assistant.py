@@ -102,18 +102,22 @@ class Assistant:
 
     def _ask_model(self, question: str, session: Session) -> Answer:
         """Tool-calling loop. Returns a rules answer if the reply can't be trusted."""
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *session.history,
+        # Don't offer a tool that cannot work here; tell the model why instead.
+        schemas, missing = self.toolbox.available_schemas()
+        prompt = " ".join([SYSTEM_PROMPT, *missing])
+        messages = [{"role": "system", "content": prompt}, *session.history,
                     {"role": "user", "content": question}]
         used: dict[str, ToolResult] = {}
         for _ in range(MAX_TOOL_ROUNDS):
-            reply = self.llm.chat(messages, self.toolbox.schemas())
+            reply = self.llm.chat(messages, schemas)
             calls = reply.get("tool_calls") or []
             if not calls:
                 return self._verify(question, str(reply.get("content") or "").strip(), used, session)
             messages.append(reply)
             for call in calls[: len(self.toolbox.names())]:
                 # Model arguments are ignored: no tool takes any.
-                name = str((call.get("function") or {}).get("name", ""))
+                function = call.get("function") if isinstance(call, dict) else None
+                name = str(function.get("name", "")) if isinstance(function, dict) else ""
                 result = self.toolbox.call(name)
                 used[result.tool] = result
                 payload = {"ok": result.ok, "data": result.data, "note": result.note}
@@ -122,8 +126,7 @@ class Assistant:
         raise LLMError("tool loop limit reached")
 
     def _verify(self, question: str, text: str, used: dict, session: Session) -> Answer:
-        evidence = question + "\n" + json.dumps(
-            [[r.data, r.note] for r in used.values()], ensure_ascii=False)
+        evidence = json.dumps([[r.data, r.note] for r in used.values()], ensure_ascii=False)
         if used and text:
             problems = grounding.unsupported_claims(text, evidence)
             if not problems:

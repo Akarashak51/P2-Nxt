@@ -87,7 +87,9 @@ fields, and a test covers it.
 
 ## Known limitations
 
-- The grounding check verifies numbers and hardware terms, not the meaning of a sentence.
+- The grounding check verifies numbers and hardware terms, not the meaning of a sentence:
+  a real value used in the wrong role (for example the per-slot figure quoted as
+  installed RAM) passes. The raw data shown with each answer is the final check.
 - Firmware sometimes reports a wrong maximum RAM, and never a per-slot limit.
 - GPU VRAM is shown only where the driver exposes it (NVIDIA via nvidia-smi, AMD via sysfs).
 - With more than one GPU of the same vendor, VRAM is matched by order.

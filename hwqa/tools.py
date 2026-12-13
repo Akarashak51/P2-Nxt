@@ -239,6 +239,7 @@ def disk_usage(host: Host):
         total, used, free = usage
         volumes.append({
             "mountpoint": clean(mountpoint),
+            "filesystem": clean(fstype),
             "total": units.disk(total),
             "used": units.disk(used),
             "free": units.disk(free),
@@ -419,6 +420,14 @@ class Toolbox:
             }}
             for t in _REGISTRY.values()
         ]
+
+    def available_schemas(self) -> tuple[list[dict], list[str]]:
+        """Schemas for tools usable on this machine, plus a note per tool left out."""
+        schemas, missing = self.schemas(), []
+        if self.host.find_binary("dmidecode_memory") is None:
+            schemas = [s for s in schemas if s["function"]["name"] != "get_memory_slots"]
+            missing.append("RAM slot and maximum capacity details are unavailable: dmidecode is not installed.")
+        return schemas, missing
 
     def call(self, name: str) -> ToolResult:
         spec: Optional[Tool] = _REGISTRY.get(name)

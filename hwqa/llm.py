@@ -6,6 +6,7 @@ ignored, so hardware data cannot leave the machine through this client.
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -33,14 +34,14 @@ class OllamaClient:
         try:
             with self._opener.open(request, timeout=timeout or self.timeout) as response:
                 return json.load(response)
-        except (urllib.error.URLError, OSError, ValueError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as error:
             raise LLMError(str(error)) from error
 
     def available(self) -> bool:
         """True when the server is up and the configured model has been pulled."""
         try:
             models = self._request("/api/tags", timeout=1.5).get("models", [])
-        except LLMError:
+        except (LLMError, AttributeError):
             return False
         wanted = self.model if ":" in self.model else f"{self.model}:latest"
         return any(m.get("name") == wanted for m in models)
@@ -51,9 +52,9 @@ class OllamaClient:
             "messages": messages,
             "tools": tools,
             "stream": False,
-            "options": {"temperature": 0},
+            "options": {"temperature": 0, "num_ctx": 8192},  # room for schemas and results
         })
-        message = reply.get("message")
+        message = reply.get("message") if isinstance(reply, dict) else None
         if not isinstance(message, dict):
             raise LLMError("unexpected reply from the model server")
         return message

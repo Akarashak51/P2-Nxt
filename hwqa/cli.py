@@ -108,7 +108,11 @@ def chat(assistant: Assistant, status: str) -> int:
         elif line == "/raw":
             print(json.dumps([t.to_dict() for t in last.tools], indent=2) if last else "Ask something first.")
         else:
-            last = assistant.ask(line, session)
+            try:
+                last = assistant.ask(line, session)
+            except KeyboardInterrupt:  # Ctrl+C cancels a slow model reply, not the chat
+                print("\n  cancelled")
+                continue
             for paragraph in last.text.split("\n"):
                 print(textwrap.fill(paragraph, width=88, initial_indent="  ", subsequent_indent="  "))
             if last.notice:

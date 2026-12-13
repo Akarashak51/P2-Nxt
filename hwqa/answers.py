@@ -105,6 +105,8 @@ def cpu(results, intent: Intent) -> str:
     text += "."
     if "speed" in intent.aspects and not d["max_clock"]:
         text += " I don't know its maximum clock: the system doesn't report it."
+    if "free" in intent.aspects:  # "usage", "used"
+        text += " I don't measure live CPU load."
     if d["virtualization"]:
         text += f" Hardware virtualisation: {d['virtualization']}."
     return text
@@ -133,6 +135,29 @@ def gpu(results, intent: Intent) -> str:
     return text
 
 
+def _drive_type_verdict(drives: list[dict], asked: tuple) -> str:
+    """Answer "is it X?" for the type actually asked about."""
+    internal = [d for d in drives if not d["removable"] and not d["kind"].startswith("USB")]
+    if not internal:
+        return "I don't know: no internal drive was detected. "
+    if all(d["kind"] == "virtual disk" for d in internal):
+        return "I can't tell: this looks like a virtual machine, so the physical drive type is hidden. "
+    # The connection (NVMe/SATA) is more specific than the medium: "SATA SSD?" asks about SATA.
+    specific = [t for t in asked if t in ("nvme", "sata")] or [t for t in asked if t in ("ssd", "hdd")]
+    if len(specific) != 1:  # "SSD or HDD?" is answered by the list itself
+        return "Here is what each drive is. "
+    wanted = specific[0]
+    label = {"nvme": "an NVMe SSD", "sata": "a SATA drive", "ssd": "an SSD", "hdd": "a hard disk (HDD)"}[wanted]
+    # kinds look like "NVMe SSD", "SATA HDD", "SSD": match whole words
+    matches = [d["name"] for d in internal if wanted in d["kind"].lower().split()]
+    if matches:
+        return f"Yes, you have {label} ({', '.join(matches)}). "
+    # "SSD"/"HDD" without a transport means lsblk didn't say how it is attached.
+    if wanted == "sata" and any(d["kind"] in ("SSD", "HDD") for d in internal):
+        return "I don't know whether it is SATA: the system doesn't report how the drive is attached. "
+    return f"No, I didn't detect {label}. "
+
+
 def storage(results, intent: Intent) -> str:
     result = results["get_storage_devices"]
     if not result.ok:
@@ -140,16 +165,8 @@ def storage(results, intent: Intent) -> str:
     drives = result.data["drives"]
     described = [f"{d['name']}: {d['size']} {d['kind']}" + (f" ({d['model']})" if d["model"] else "")
                  for d in drives]
-    lead = ""
-    if "type" in intent.aspects:
-        internal = [d for d in drives if not d["removable"] and not d["kind"].startswith("USB")]
-        nvme = [d for d in internal if d["kind"] == "NVMe SSD"]
-        if internal and all(d["kind"] == "virtual disk" for d in internal):
-            lead = "I can't tell: this looks like a virtual machine, so the physical drive type is hidden. "
-        elif nvme:
-            lead = f"Yes, you have an NVMe SSD ({', '.join(d['name'] for d in nvme)}). "
-        else:
-            lead = "No NVMe drive was detected. "
+    asked = tuple(t for t in intent.asked_types if t in ("nvme", "sata", "ssd", "hdd"))
+    lead = _drive_type_verdict(drives, asked) if asked else ""
     text = lead + "Drives: " + "; ".join(described) + "."
     if "speed" in intent.aspects:
         text += " I don't know the read/write speed: I don't benchmark drives."
@@ -163,7 +180,7 @@ def disk_space(results, _intent) -> str:
     if not result.ok:
         return _unknown("how much disk space is free", result)
     return "Disk space: " + "; ".join(
-        f"{v['mountpoint']} has {v['free']} free of {v['total']} ({v['used_percent']}% used)"
+        f"{v['mountpoint']} has {v['free']} free of {v['total']} ({v['used_percent']}% used, {v['filesystem']})"
         for v in result.data["volumes"]) + "."
 
 
@@ -184,12 +201,14 @@ def battery(results, intent: Intent) -> str:
     return "; ".join(parts) + "."
 
 
-def thermal(results, _intent) -> str:
+def thermal(results, intent: Intent) -> str:
     result = results["get_thermal_info"]
     if not result.ok:
         return _unknown("the temperature", result)
     sensors = sorted(result.data["temperatures"], key=lambda s: -s["celsius"])
     lines = []
+    if intent.about_gpu and not any(k in s["sensor"].lower() for s in sensors for k in ("gpu", "nouveau", "radeon")):
+        lines.append("I don't know the GPU temperature: no GPU sensor is exposed.")
     if sensors:
         lines.append("Hottest sensors: " + ", ".join(f"{s['sensor']} {s['celsius']} °C" for s in sensors[:4]) + ".")
     if result.data["fans"]:
@@ -197,11 +216,14 @@ def thermal(results, _intent) -> str:
     return " ".join(lines)
 
 
-def network(results, _intent) -> str:
+def network(results, intent: Intent) -> str:
     result = results["get_network_adapters"]
     if not result.ok:
         return _unknown("which network adapters you have", result)
-    return "Network adapters: " + "; ".join(
+    found = {a["kind"] for a in result.data["adapters"]}
+    missing = "".join(f"No {kind} adapter was detected. " for kind in ("Wi-Fi", "Ethernet")
+                      if kind.lower().replace("-", "") in intent.asked_types and kind not in found)
+    return missing + "Network adapters: " + "; ".join(
         f"{a['kind']} {a['interface']} ({a['state'] or 'state unknown'}"
         + (f", driver {a['driver']}" if a["driver"] else "")
         + (f", {a['link_speed']}" if a["link_speed"] else "") + ")"

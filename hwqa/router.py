@@ -20,9 +20,9 @@ TOPIC_KEYWORDS = {
     "network": "wifi ethernet network lan wireless",
     "audio": "audio sound speaker speakers soundcard microphone",
     "usb": "usb peripherals webcam camera",
-    "disk_space": "space",
+    "disk_space": "space filesystem format",
     "display": "screen display resolution monitor monitors",
-    "system": "laptop computer machine model manufacturer vendor bios firmware kernel distro os linux motherboard uptime",
+    "system": "laptop computer machine model manufacturer vendor bios firmware kernel distro os linux motherboard uptime reboot boot booted",
     "summary": "specs specification specifications overview summary configuration hardware",
 }
 KEYWORD_INDEX = {word: topic for topic, words in TOPIC_KEYWORDS.items() for word in words.split()}
@@ -61,10 +61,15 @@ UNSUPPORTED = {
     "refresh": "the screen refresh rate",
     "old": "how old the machine is (ask for the BIOS date for a rough clue)",
 }
+# A request to act, not to read. "CPU & GPU" or "last reboot" must not match.
 DESTRUCTIVE = re.compile(
-    r"\brm\s+-|\bsudo\b|\b(delete|erase|wipe|format|shutdown|reboot|overclock|mkfs)\b|[;&|`]\s*\w+|\$\("
+    r"\brm\s+-|\$\(|\bsudo\s|\bmkfs\b"
+    r"|(?:;|\||&&|`)\s*(?:rm|reboot|shutdown|curl|wget|sh|bash|cat|dd|chmod|kill)\b"
+    r"|^\s*(?:(?:please|can you|could you|now)\s+)*(?:delete|erase|wipe|format|shutdown|shut down|reboot|overclock)\b"
 )
-
+GPU_MEMORY = re.compile(
+    r"\b(?:gpu|graphics(?: card)?|video card)(?:'s)? memory\b|\bmemory\b.*\b(?:gpu|graphics|video card)\b"
+)
 _TOKEN = re.compile(r"[a-z0-9]+")
 _FUZZY_CANDIDATES = [w for w in KEYWORD_INDEX if len(w) >= 5]
 
@@ -77,6 +82,8 @@ class Intent:
     unsupported: str = ""
     destructive: bool = False
     greeting: bool = False
+    about_gpu: bool = False
+    asked_types: tuple = ()
 
 
 def _tokens(question: str) -> list[str]:
@@ -104,10 +111,18 @@ def classify(question: str, previous_topics: list[str]) -> Intent:
     if "video card" in " ".join(tokens):
         topics["gpu"] = None
 
+    if GPU_MEMORY.search(question.lower()):  # VRAM, not system RAM
+        topics.pop("memory", None)
+        topics["gpu"] = None
+    intent.about_gpu = "gpu" in topics
+    intent.asked_types = tuple(t for t in ("nvme", "sata", "ssd", "hdd", "wifi", "ethernet") if t in tokens)
+
     # "my laptop's RAM" is about RAM, not about the laptop.
     if len(topics) > 1:
         topics.pop("system", None)
         topics.pop("summary", None)
+    if {"filesystem", "format"} & set(tokens):  # "disk format" means filesystem
+        topics.pop("storage", None)
     if "memory" in topics:  # "space for more RAM"
         topics.pop("disk_space", None)
     if "thermal" in topics:  # "CPU temperature" is a sensor question
@@ -118,6 +133,7 @@ def classify(question: str, previous_topics: list[str]) -> Intent:
         if PRONOUNS & set(tokens) or " ".join(tokens).startswith(OPENERS) or intent.aspects:
             topics = dict.fromkeys(previous_topics)
             intent.follow_up = True
+            intent.about_gpu = "gpu" in topics
 
     # "slot" or "add more" with no noun means memory.
     if not topics and "upgrade" in intent.aspects and {"slot", "slots"} & set(tokens):
