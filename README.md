@@ -52,7 +52,7 @@ a local model chooses the tools and words the answer:
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
-ollama pull qwen2.5:3b
+ollama pull qwen3.5:9b
 python3 -m hwqa web          # the header shows "local model qwen2.5:3b"
 ```
 
